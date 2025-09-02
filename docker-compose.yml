@@ -1,105 +1,40 @@
-# docker-compose.yml
-#version: '3.8'
-#services:
- # vllm:
-  #  build: ./vllm
-   # container_name: project11_vllm
-    # Important: vLLM model server often needs GPU; in docker-compose use runtime: nvidia (or use `docker run --gpus all`).
-    #deploy:
-     # resources:
-      #  reservations:
-       #   devices:
-        #    - driver: nvidia
-         #     count: 1
-          #    capabilities: [gpu]
-   # environment:
-    #  # Optionally set VLLM envs
-     # - TRANSFORMERS_CACHE=/cache
-   # volumes:
-    #  - ./vllm_cache:/cache
-   # ports:
-    #  - "8000:8000"
-    #restart: unless-stopped
-
-  #api:
-   # build: ./api
-    #container_name: project11_api
-    #depends_on:
-     # - vllm
-   # environment:
-    #  - VLLM_HOST=http://vllm:8000
-     # - VLLM_COMPLETION_PATH=/v1/completions
-    #ports:
-     # - "8001:8001"
-    #volumes:
-     # - ./api/index.html:/app/index.html:ro
-    #restart: unless-stopped
-
-  #prometheus:
-   # image: prom/prometheus:latest
-    #container_name: project11_prometheus
-    #volumes:
-     # - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
-    #ports:
-     # - "9090:9090"
-    #restart: unless-stopped
-
-  # Optional: Grafana quick start if you want dashboards
-  #grafana:
-   # image: grafana/grafana:latest
-    #container_name: project11_grafana
-    #environment:
-     # - GF_SECURITY_ADMIN_PASSWORD=admin
-    #ports:
-     # - "3000:3000"
-    #restart: unless-stopped
-
-
-
-version: '3.8'
+version: "3.9"
 services:
-  vllm:
-    build: ./vllm
-    container_name: project11_vllm
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
+  fastapi:
+    build:
+      context: ./app
+    container_name: fastapi
     ports:
-      - "8000:8000"
-    restart: unless-stopped
-
-  api:
-    build: ./api
-    container_name: project11_api
+      - "9000:8000"   # browser -> http://localhost:9000
     environment:
-      - MODEL_NAME=mistralai/Mistral-7B-Instruct-v0.2
-      - TENSOR_PARALLEL_SIZE=1
-      - VLLM_HOST=http://vllm:8000
-      - VLLM_COMPLETION_PATH=/v1/completions
-    ports:
-      - "8001:8001"
-    depends_on:
-      - vllm
-    restart: unless-stopped
+      - VLLM_COMPLETIONS_URL=${VLLM_COMPLETIONS_URL}
+      - VLLM_API_KEY=${VLLM_API_KEY}
+    networks:
+      - llm-net
 
   prometheus:
     image: prom/prometheus:latest
-    container_name: project11_prometheus
+    container_name: prometheus
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
       - "9090:9090"
-    restart: unless-stopped
+    networks:
+      - llm-net
 
   grafana:
-    image: grafana/grafana:latest
-    container_name: project11_grafana
-    environment:
-      - GF_SECURITY_ADMIN_PASSWORD=admin
+    image: grafana/grafana:9.0.0
+    container_name: grafana
     ports:
       - "3000:3000"
-    restart: unless-stopped
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning
+      - ./grafana/dashboards:/var/lib/grafana/dashboards
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+    networks:
+      - llm-net
+
+networks:
+  llm-net:
+    driver: bridge
